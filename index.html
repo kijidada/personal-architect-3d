@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
+  <title>3BHK FLOOR PLAN · 3D Walkthrough &amp; Sunlight Simulator</title>
+  <link rel="stylesheet" href="./src/styles.css" />
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+
+  <!-- Top-left minimal title + live solar readout (collapsible!) -->
+  <button id="btn-hud-show" class="hud-show-pill hidden" title="Show HUD (Shortcut: Z)">👁 Show HUD</button>
+  <header id="hud-top">
+    <div class="brand-card" id="brand-card">
+      <div class="brand-row">
+        <div class="brand-eyebrow">3BHK Residence · Main Tower · 10F Unit · 3BHK Layout</div>
+        <button id="btn-brand-collapse" class="hud-mini-btn" title="Collapse / expand title card">−</button>
+      </div>
+      <h1>Sunlight &amp; 3D Walkthrough</h1>
+      <div class="brand-meta">~1600 sqft (Sample 3BHK) · Elev +29.50 m · Façade 60° ENE</div>
+    </div>
+    <div class="hud-actions-row">
+      <div class="solar-pill" id="solar-pill">
+        <span class="dot" id="solar-dot"></span>
+        <span id="hud-time">08:00 AM</span>
+        <span class="sep">·</span>
+        <span id="hud-season">Jun 21</span>
+        <span class="sep">·</span>
+        <span id="hud-angles">Alt 26° · Az 74° ENE</span>
+      </div>
+      <div class="unit-toggle-pill" id="unit-btns" title="Switch global display units (Shortcut: U)">
+        <button class="ut-btn active" data-unit="m">m</button>
+        <button class="ut-btn" data-unit="ft">ft·in</button>
+      </div>
+      <button id="btn-orbit-pan" class="help-pill-btn" title="Toggle left-drag Orbit vs Pan in Dollhouse mode (Shortcut: P)">✋ Pan</button>
+      <button id="btn-hud-hide" class="help-pill-btn" title="Hide all HUD overlays for unobstructed view (Shortcut: Z)">👁 Hide</button>
+      <button id="btn-help" class="help-pill-btn" title="Interactive Help &amp; Quick Tour (Shortcut: H or ?)">? Help</button>
+    </div>
+  </header>
+
+  <!-- Compass Rose (top-right, rotates with camera, collapsible!) -->
+  <div id="compass-wrap" title="Click compass to toggle Manual North Align">
+    <button id="btn-compass-collapse" class="hud-mini-btn compass-min-btn" title="Collapse / expand compass">−</button>
+    <canvas id="compass-canvas" width="116" height="116"></canvas>
+    <div class="compass-caption" id="compass-caption">N · 120°</div>
+    <div class="compass-pitch" id="compass-pitch">Pitch 0.0° —</div>
+  </div>
+
+  <!-- Collapsible Controls Panel (bottom drawer on mobile/small screens!) -->
+  <aside id="panel">
+    <div class="panel-header">
+      <span>Controls</span>
+      <div class="panel-head-btns">
+        <button id="btn-sec-expand" class="icon-btn icon-btn-sm" title="Expand all sections">⊞</button>
+        <button id="btn-sec-collapse" class="icon-btn icon-btn-sm" title="Collapse all sections">⊟</button>
+        <button id="btn-toggle-panel" class="icon-btn" title="Collapse / expand panel">−</button>
+      </div>
+    </div>
+
+    <div class="panel-body" id="panel-body">
+      <!-- View Mode -->
+      <details class="ctrl-section" id="sec-camera" open>
+        <summary class="sec-summary">Camera &amp; Walkthrough</summary>
+        <div class="sec-content">
+          <div class="seg-row" id="mode-btns">
+            <button data-mode="orbit" class="seg-btn active">Orbit / Dollhouse</button>
+            <button data-mode="walk" class="seg-btn">Walkthrough</button>
+          </div>
+          <div class="seg-row" style="margin-top:5px;">
+            <button id="btn-panel-pan" class="chip-btn" title="Switch left-drag to Pan across the floorplan (Shortcut: P)">✋ Left-Drag: Orbit</button>
+            <button id="btn-reset-view" class="chip-btn" title="Reset camera to Dollhouse center (Shortcut: R)">↺ Reset View</button>
+          </div>
+          <div class="hint" id="mode-hint">Drag orbit · Right/2-finger pan · Scroll zoom · P pan mode</div>
+
+          <div class="row-between" style="margin-top:9px;">
+            <span class="sub-label">Person Height (FPS Eye Level)</span>
+            <span class="val-chip" id="person-h-val">5'7" (170 cm)</span>
+          </div>
+          <input type="range" id="person-h-slider" min="137" max="198" step="1" value="170" />
+          <div class="hint" id="person-eye-hint">Standing eye: 1.59 m · Press C to crouch (0.96 m)</div>
+          <div class="pitch-strip">
+            <span>Eye Pitch: <strong id="cam-pitch-val">0.0° —</strong></span>
+            <span>Eye Elev: <strong id="cam-eye-val">1.59 m</strong></span>
+          </div>
+
+          <label class="sec-label" style="margin-top:10px;">Auto Walkthrough Tour</label>
+          <div class="seg-row" style="grid-template-columns:1.35fr 0.65fr;">
+            <button id="btn-autotour-play" class="action-btn" style="grid-column:auto;">▶ Auto Tour</button>
+            <button id="btn-autotour-stop" class="chip-btn">⏹ Stop</button>
+          </div>
+          <div class="row-between" style="margin-top:5px;">
+            <span class="sub-label">Tour Speed</span>
+            <span class="val-chip" id="autotour-speed-val">1.0×</span>
+          </div>
+          <input type="range" id="autotour-speed" min="0.5" max="2.0" step="0.1" value="1.0" />
+          <div class="hint">Glides through every room &amp; opens doors along the way. Drag or press WASD anytime to take over.</div>
+
+          <label class="sec-label" style="margin-top:10px;">Jump to Room</label>
+          <div class="room-grid" id="room-btns"></div>
+        </div>
+      </details>
+
+      <!-- Runtime 3D Surface Measurement Tool -->
+      <details class="ctrl-section" id="measure-section">
+        <summary class="sec-summary">Measure Surfaces (M)</summary>
+        <div class="sec-content">
+          <div class="row-between">
+            <span class="sub-label">Measurement Unit</span>
+            <div class="unit-seg" id="measure-unit-btns">
+              <button class="chip-btn active" data-munit="m">m</button>
+              <button class="chip-btn" data-munit="ftin">ft</button>
+              <button class="chip-btn" data-munit="cm">cm</button>
+            </div>
+          </div>
+          <div class="mini-btn-row" style="margin-top:7px;">
+            <button id="btn-measure-toggle" class="action-btn" style="flex:1;">📏 Start Measure</button>
+            <button id="btn-measure-undo" class="chip-btn" title="Undo last point or measurement">Undo</button>
+            <button id="btn-measure-clear" class="chip-btn" title="Clear all measurements">Clear</button>
+          </div>
+          <div class="hint">Click Point A → Point B on any wall, floor, counter, or bay. Hold <strong>Shift</strong> to snap V / X / Z.</div>
+          <div id="measure-list" class="measure-list"></div>
+          <button id="btn-measure-copy" class="chip-btn hidden" style="width:100%;margin-top:6px;">Copy Measurements</button>
+        </div>
+      </details>
+
+      <!-- Time of Day & Season -->
+      <details class="ctrl-section" id="sec-solar" open>
+        <summary class="sec-summary">Time of Day &amp; Season</summary>
+        <div class="sec-content">
+          <div class="row-between">
+            <label class="sec-label" style="margin-bottom:0;">Time of Day (IST)</label>
+            <span class="val-chip" id="time-val">08:00 AM</span>
+          </div>
+          <input type="range" id="time-slider" min="5" max="19.5" step="0.05" value="8" />
+          <div class="time-marks" id="sun-times-label">
+            <span>Sunrise —</span>
+            <span>Noon —</span>
+            <span>Sunset —</span>
+          </div>
+          <div class="play-row">
+            <div class="play-bar-row">
+              <button id="btn-play" class="action-btn" style="flex:1;">▶ Play Day</button>
+              <button id="btn-play-speed" class="chip-btn" title="Cycle sun animation speed (0.5× / 1× / 2×)">1×</button>
+            </div>
+            <button data-time="6.5" class="chip-btn">Dawn</button>
+            <button data-time="8.5" class="chip-btn">Morning</button>
+            <button data-time="12.3" class="chip-btn">Noon</button>
+            <button data-time="16.5" class="chip-btn">Late PM</button>
+          </div>
+
+          <div class="row-between" style="margin-top:12px;">
+            <label class="sec-label" style="margin-bottom:0;">Season / Date</label>
+            <span class="val-chip" id="date-val">Jun 21</span>
+          </div>
+          <div class="season-grid season-5" id="season-btns">
+            <button data-doy="80" class="seg-btn">Equinox<br><small>Mar 21</small></button>
+            <button data-doy="116" class="seg-btn">Zenith<br><small>Apr 26</small></button>
+            <button data-doy="172" class="seg-btn active">Summer<br><small>Jun 21</small></button>
+            <button data-doy="265" class="seg-btn">Autumn<br><small>Sep 22</small></button>
+            <button data-doy="355" class="seg-btn">Winter<br><small>Dec 21</small></button>
+          </div>
+          <div class="row-between" style="margin-top:8px;">
+            <span class="sub-label">Day of Year</span>
+            <input type="date" id="date-input" value="2026-06-21" />
+          </div>
+          <input type="range" id="doy-slider" min="1" max="365" step="1" value="172" />
+        </div>
+      </details>
+
+      <!-- Architectural Parameters -->
+      <details class="ctrl-section" id="sec-arch">
+        <summary class="sec-summary">Architecture &amp; Display</summary>
+        <div class="sec-content">
+          <div class="row-between">
+            <label class="sec-label" style="margin-bottom:0;">Ceiling Height (Clear)</label>
+            <div class="inline-num">
+              <input type="number" id="ceiling-num" min="7.5" max="14" step="0.1" value="9.2" />
+              <span>ft</span>
+              <small id="ceiling-m">(2.80 m)</small>
+            </div>
+          </div>
+          <input type="range" id="ceiling-slider" min="7.5" max="14" step="0.1" value="9.2" />
+          <div class="ceil-presets">
+            <button class="chip-btn" data-ceil="9.19">Sanctioned 9.2 ft</button>
+            <button class="chip-btn" data-ceil="9.5">9.5 ft</button>
+            <button class="chip-btn" data-ceil="10.0">10.0 ft</button>
+          </div>
+
+          <div class="row-between" style="margin-top:10px;">
+            <label class="sec-label" style="margin-bottom:0;">Floor Level (16F Tower)</label>
+            <span class="val-chip" id="floor-val">10th / 16 · +29.5m</span>
+          </div>
+          <input type="range" id="floor-slider" min="2" max="16" step="1" value="10" />
+          <div class="hint" id="floor-meta">F2F 2.95 m · 6 floors overhead (17.7 m O.T.S depth)</div>
+
+          <div class="toggles-grid">
+            <label class="chk"><input type="checkbox" id="chk-roof" /> Show Ceiling / Roof</label>
+            <label class="chk"><input type="checkbox" id="chk-slab-shadow" checked /> Upper Slab Shadow</label>
+            <label class="chk"><input type="checkbox" id="chk-context" checked /> Society &amp; Wings</label>
+            <label class="chk"><input type="checkbox" id="chk-sunpath" checked /> Sun Path Arc</label>
+            <label class="chk"><input type="checkbox" id="chk-furniture" checked /> Furniture &amp; Fitout</label>
+            <label class="chk"><input type="checkbox" id="chk-labels" checked /> Room Labels</label>
+            <label class="chk"><input type="checkbox" id="chk-interior-lights" /> Interior Lights</label>
+            <label class="chk"><input type="checkbox" id="chk-dimensions" /> Room Dimensions</label>
+            <label class="chk"><input type="checkbox" id="chk-glass-rail" /> Glass Rail (vs MS)</label>
+            <label class="chk"><input type="checkbox" id="chk-wood-floor" /> Wood Beds (vs Tile)</label>
+            <label class="chk"><input type="checkbox" id="chk-headbob" checked /> Walk Head-Bob</label>
+            <label class="chk"><input type="checkbox" id="chk-autofade-hud" checked /> Auto-Fade HUD</label>
+            <label class="chk"><input type="checkbox" id="chk-horizon" checked /> 360° Horizon Dome</label>
+            <label class="chk"><input type="checkbox" id="chk-horizon-labels" /> Horizon Landmarks</label>
+          </div>
+          <div class="row-between" style="margin-top:9px;">
+            <span class="sub-label">Atmospheric Haze / Clarity</span>
+            <span class="val-chip" id="haze-val">18%</span>
+          </div>
+          <input type="range" id="haze-slider" min="0" max="100" step="1" value="18" />
+          <div class="mini-btn-row" style="margin-top:2px;">
+            <button class="chip-btn" data-haze="0" style="flex:1;">Clear 0%</button>
+            <button class="chip-btn" data-haze="30" style="flex:1;">Natural 30%</button>
+            <button class="chip-btn" data-haze="85" style="flex:1;">Misty 85%</button>
+          </div>
+          <div class="hint">Lower haze to reveal distant ridges like distant hills &amp; towers sharply.</div>
+          <button id="btn-export-spec" class="action-btn" style="width:100%;margin-top:8px;">Export Unit Spec (JSON)</button>
+        </div>
+      </details>
+
+      <!-- Interactive Doors & Window Curtains -->
+      <details class="ctrl-section" id="doors-curtains-section">
+        <summary class="sec-summary">Doors &amp; Window Curtains</summary>
+        <div class="sec-content">
+          <div class="row-between">
+            <label class="sec-label" style="margin-bottom:0;white-space:nowrap;">Doors (Click / E)</label>
+            <div class="mini-btn-row">
+              <button id="btn-doors-open" class="chip-btn" style="white-space:nowrap;">Open All</button>
+              <button id="btn-doors-close" class="chip-btn" style="white-space:nowrap;">Close All</button>
+            </div>
+          </div>
+          <div id="door-chips" class="door-chips"></div>
+
+          <div class="row-between" style="margin-top:10px;">
+            <label class="sec-label" style="margin-bottom:0;">Window Curtains (Closed)</label>
+            <span class="val-chip" id="curtain-master-val">0%</span>
+          </div>
+          <input type="range" id="curtain-master-slider" min="0" max="100" step="1" value="0" />
+          <div class="mini-btn-row" style="margin-top:2px;">
+            <button id="btn-curtains-open" class="chip-btn" style="flex:1;">Open All</button>
+            <button id="btn-curtains-close" class="chip-btn" style="flex:1;">Close All</button>
+          </div>
+          <details style="margin-top:6px;">
+            <summary class="sub-label" style="cursor:pointer;">Per-Room Curtains</summary>
+            <div id="curtain-room-list" class="curtain-room-list"></div>
+          </details>
+        </div>
+      </details>
+
+      <!-- Sunlight Entry Report -->
+      <details class="ctrl-section" id="sec-sun">
+        <summary class="sec-summary">Direct Sun Entry</summary>
+        <div class="sec-content">
+          <div class="row-between" style="margin-bottom:4px;">
+            <span class="sub-label">Selected Date</span>
+            <span class="sub-label" id="sun-summary-badge">Live</span>
+          </div>
+          <div id="sun-exposure-list" class="exposure-list"></div>
+        </div>
+      </details>
+
+      <!-- Advanced Alignment & Location -->
+      <details class="ctrl-section" id="adv-details">
+        <summary class="sec-summary">North Alignment &amp; Location</summary>
+        <div class="sec-content">
+          <div class="row-between">
+            <span class="sub-label">North Arrow (CW from Plan Up)</span>
+            <span class="val-chip" id="north-val">120.0°</span>
+          </div>
+          <input type="range" id="north-slider" min="0" max="359.5" step="0.5" value="120" />
+          <div class="hint" style="margin-top:2px;">
+            Verified from floor plan (120.0°) &amp; site plan (32° + 90° = 120°). Main Unit façade normal = <strong id="facade-deg">60° ENE</strong>.
+          </div>
+          <div class="latlon-row">
+            <label>Lat (°N) <input type="number" id="lat-input" step="0.0001" value="12.97" /></label>
+            <label>Lon (°E) <input type="number" id="lon-input" step="0.0001" value="77.59" /></label>
+          </div>
+          <button id="btn-reset-align" class="chip-btn" style="width:100%;margin-top:6px;">Reset to Verified Plan Alignment</button>
+        </div>
+      </details>
+    </div>
+  </aside>
+
+  <!-- Interactive 2D Floor Plan Minimap (bottom-left, collapsible!) -->
+  <div id="minimap-wrap">
+    <div class="minimap-head">
+      <span id="minimap-head-title">PLAN · Main Unit</span>
+      <div class="minimap-head-right">
+        <span id="minimap-floor">60° ENE</span>
+        <button id="btn-minimap-collapse" class="hud-mini-btn" title="Collapse / expand minimap">−</button>
+      </div>
+    </div>
+    <canvas id="minimap-canvas" width="236" height="176"></canvas>
+    <div class="minimap-foot">Click any room to jump · Arrow = camera</div>
+  </div>
+
+  <!-- On-Screen Walkthrough Navigation Controls (shown in Walkthrough mode on Desktop, iPad & Mobile!) -->
+  <div id="walk-pad" class="hidden" aria-label="Walkthrough navigation controls">
+    <div class="wpad-dpad">
+      <button class="wpad-btn wpad-up" data-wdir="fwd" title="Move forward (W)">▲</button>
+      <button class="wpad-btn wpad-left" data-wdir="left" title="Strafe left (A)">◀</button>
+      <button class="wpad-btn wpad-down" data-wdir="back" title="Move backward (S)">▼</button>
+      <button class="wpad-btn wpad-right" data-wdir="right" title="Strafe right (D)">▶</button>
+    </div>
+    <div class="wpad-actions">
+      <div class="wpad-row">
+        <button class="wpad-act" id="wpad-gyro" title="Enable mobile Gyroscope AR look mode">🧭 Gyro</button>
+        <button class="wpad-act hidden" id="wpad-recenter" title="Re-center gyroscope heading">◎ Center</button>
+      </div>
+      <div class="wpad-row">
+        <button class="wpad-act" id="wpad-turn-l" title="Turn left">⟲</button>
+        <button class="wpad-act" id="wpad-turn-r" title="Turn right">⟳</button>
+      </div>
+      <div class="wpad-row">
+        <button class="wpad-act" id="wpad-crouch" title="Toggle crouch (C)">Crouch</button>
+        <button class="wpad-act" id="wpad-door" title="Open/close nearest door (E)">Door</button>
+      </div>
+      <div class="wpad-row">
+        <button class="wpad-act" id="wpad-playday" title="Play / pause day sun movement (Space)">▶ Sun</button>
+        <button class="wpad-act" id="wpad-tour" title="Start / pause guided Auto Walkthrough tour">▶ Tour</button>
+        <button class="wpad-act" id="wpad-exit" title="Exit Walkthrough">Orbit</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Room label, horizon landmark & measurement overlay containers -->
+  <div id="horizon-labels-layer"></div>
+  <div id="labels-layer"></div>
+  <div id="measure-labels-layer"></div>
+
+  <!-- Walkthrough crosshair & instructions -->
+  <div id="crosshair" class="hidden"></div>
+  <div id="walk-banner" class="hidden">
+    <span><strong>FPS:</strong> Click look · WASD · E door · M measure · Space sun · <strong id="walk-sun-state" style="color:#ffd166">☀ Direct</strong> · <strong id="walk-pitch" style="color:var(--accent)">Pitch 0.0° —</strong></span>
+  </div>
+  <div id="tour-banner" class="hidden">
+    <div class="tour-banner-top">
+      <strong id="tour-room-label">Auto Tour · Living / Dining</strong>
+      <div class="tour-banner-btns">
+        <button id="btn-tour-pill-toggle" class="chip-btn">❚❚ Pause</button>
+        <button id="btn-tour-pill-stop" class="chip-btn">⏹</button>
+      </div>
+    </div>
+    <div class="tour-progress-bg"><div id="tour-progress-fill" class="tour-progress-fill"></div></div>
+  </div>
+  <div id="measure-banner" class="hidden">
+    <span id="measure-banner-text">📏 <strong>Measure Mode:</strong> Tap Point A on any wall, floor, or surface</span>
+    <div class="measure-bar-actions">
+      <button id="mbar-aim" class="chip-btn" title="Toggle drag-to-aim crosshair offset above finger">◎ Aim</button>
+      <button id="mbar-snap" class="chip-btn" title="Cycle axis snap: Free / Vertical / X / Z">Snap: Free</button>
+      <button id="mbar-undo" class="chip-btn" title="Undo last point or measurement">Undo</button>
+      <button id="mbar-done" class="chip-btn mbar-done-btn" title="Exit Measure Mode">Done</button>
+    </div>
+  </div>
+
+  <!-- Subtle bottom-center sunlight status strip & toast notification -->
+  <div id="sun-strip"></div>
+  <div id="toast-pill" class="hidden"></div>
+
+  <!-- Floating Manual North Alignment Bar (auto-shown in Top View or when clicking Compass) -->
+  <div id="north-bar" class="hidden">
+    <div class="nb-row">
+      <span class="nb-title">🧭 Manual North Align</span>
+      <span class="nb-conf" title="floor plan AutoCAD arrow (120.0°) agrees with site plan (~120°)">Demo ref: 120.0°</span>
+      <button id="nb-close" class="icon-btn" title="Close alignment bar">×</button>
+    </div>
+    <div class="nb-controls">
+      <button class="chip-btn" data-nudge="-5">-5°</button>
+      <button class="chip-btn" data-nudge="-1">-1°</button>
+      <input type="range" id="nb-slider" min="0" max="359.5" step="0.5" value="120" />
+      <button class="chip-btn" data-nudge="1">+1°</button>
+      <button class="chip-btn" data-nudge="5">+5°</button>
+    </div>
+    <div class="nb-row nb-bottom">
+      <label>Arrow ° <input type="number" id="nb-north-num" step="0.5" min="0" max="359.5" value="120.0" /></label>
+      <label>Sitout Facing ° <input type="number" id="nb-facade-num" step="0.5" min="0" max="359.5" value="60.0" /></label>
+      <button id="nb-reset" class="chip-btn">Reset 120°</button>
+    </div>
+  </div>
+
+  <!-- Interactive Help & Quick Tour Modal (Shortcut: H or ?) -->
+  <div id="help-modal" class="help-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="help-title">
+    <div class="help-card">
+      <div class="help-head">
+        <div>
+          <div class="help-eyebrow">INTERACTIVE GUIDE &amp; SHORTCUTS</div>
+          <h2 id="help-title">How to Use the 3D Walkthrough</h2>
+        </div>
+        <button id="btn-help-close" class="icon-btn" title="Close help (Esc)">×</button>
+      </div>
+
+      <div class="help-tabs" id="help-tabs">
+        <button class="htab active" data-htab="controls">Controls</button>
+        <button class="htab" data-htab="solar">Solar &amp; Horizon</button>
+        <button class="htab" data-htab="measure">Measure &amp; Units</button>
+        <button class="htab" data-htab="tour">Quick Tour</button>
+      </div>
+
+      <div class="help-body">
+        <!-- Tab 1: Controls & Shortcuts -->
+        <div class="htab-pane" data-hpane="controls">
+          <p class="help-lead">Works on <strong>Desktop, iPad &amp; Mobile</strong>. On touch screens, use the on-screen <strong>Walk Pad</strong> + drag anywhere to look around; every HUD card &amp; control section is collapsible.</p>
+          <div class="shortcut-grid">
+            <div class="sc-row"><kbd>W A S D</kbd><span>Move (or use on-screen D-Pad)</span></div>
+            <div class="sc-row"><kbd>Drag / Gyro</kbd><span>Touch/Gyro AR look · Desktop FPS lock</span></div>
+            <div class="sc-row"><kbd>P / R</kbd><span>Dollhouse Pan toggle / Reset View</span></div>
+            <div class="sc-row"><kbd>E / Door</kbd><span>Open / close nearest door</span></div>
+            <div class="sc-row"><kbd>M</kbd><span>Toggle 3D surface Measure Tool</span></div>
+            <div class="sc-row"><kbd>U</kbd><span>Switch units: Meters ⇄ Feet/Inches</span></div>
+            <div class="sc-row"><kbd>Z / 👁 Hide</kbd><span>Hide/show HUD (auto-fades while moving)</span></div>
+            <div class="sc-row"><kbd>▶ Auto Tour</kbd><span>Guided smooth tour through all rooms</span></div>
+            <div class="sc-row"><kbd>C / Crouch</kbd><span>Crouch / stand in Walkthrough</span></div>
+            <div class="sc-row"><kbd>Shift</kbd><span>Sprint (Walk) or snap V/X/Z (Measure)</span></div>
+            <div class="sc-row"><kbd>Space</kbd><span>Play / pause sun animation</span></div>
+          </div>
+          <div class="help-actions">
+            <button class="action-btn" data-hact="walk">Enter Walkthrough</button>
+            <button class="chip-btn" data-hact="top">Top Plan View</button>
+            <button class="chip-btn" data-hact="measure">Start Measure Tool</button>
+            <button class="chip-btn" data-hact="hide-hud">Hide All HUDs</button>
+          </div>
+        </div>
+
+        <!-- Tab 2: Solar, Daylight & 360° Horizon -->
+        <div class="htab-pane hidden" data-hpane="solar">
+          <p class="help-lead">Full <strong>360° Bengaluru North horizon panorama</strong> (4 distinct N/E/S/W vistas) paired with astronomical sunlight &amp; shadow simulation.</p>
+          <ul class="help-bullets">
+            <li><strong>360° Horizon Landmarks:</strong> Toggle <strong>Horizon Landmarks</strong> under <em>Architecture &amp; Display</em> (or below) to label approximate visible landmarks. Plates are illustrative AI vistas visually aligned to features.</li>
+            <li><strong>Atmospheric Haze / Clarity:</strong> Slide <strong>Haze / Clarity</strong> down to <strong>0%</strong> to sharpen distant ridges like distant hills &amp; towers, or up to <strong>85%</strong> for misty mornings.</li>
+            <li><strong>Bedroom-3 Bay Window:</strong> Recessed bay with <strong>solid side walls</strong> (front view only), matching the plan, while Bedrooms 1 &amp; 2 have transparent glass side returns.</li>
+            <li><strong>Time, Season &amp; Curtains:</strong> Try <strong>Zenith (Apr 26)</strong> for midday light down the hollow <strong>O.T.S</strong> court, or close <strong>Window Curtains</strong> (≥ 22%) to cast real fabric shadows.</li>
+            <li><strong>Collapsible HUDs:</strong> Use <strong>⊞ / ⊟</strong> on the Controls panel header, or <strong>−</strong> on the Title, Compass &amp; Minimap for unobstructed views.</li>
+          </ul>
+          <div class="help-actions">
+            <button class="action-btn" data-hact="dawn">Morning Sun (7:45 AM)</button>
+            <button class="chip-btn" data-hact="zenith">Zenith Noon (Apr 26)</button>
+            <button class="chip-btn" data-hact="horizon-labels">Toggle Landmarks</button>
+            <button class="chip-btn" data-hact="align">North Align Bar</button>
+          </div>
+        </div>
+
+        <!-- Tab 3: Measure & Units -->
+        <div class="htab-pane hidden" data-hpane="measure">
+          <p class="help-lead">Measure exact lengths, depths, and wall heights directly on any visible 3D surface — great for interior planning.</p>
+          <ul class="help-bullets">
+            <li><strong>Click Point A → Point B:</strong> Pins snap to actual solid walls, floors, ceilings, counters, doors, and furniture (skipping clear glass and invisible dollhouse ceilings).</li>
+            <li><strong>Diagonal Legs:</strong> Diagonal lines automatically display <strong>L (horizontal length/depth ΔXZ)</strong> in sky blue and <strong>H (vertical height ΔY)</strong> in amber.</li>
+            <li><strong>Axis Snap:</strong> Hold <strong>Shift</strong> while picking Point B to snap strictly Vertical (<code>V</code>), X-axis, or Z-axis.</li>
+            <li><strong>Global Units:</strong> Toggle <strong>m / ft·in</strong> in the top bar (or press <kbd>U</kbd>) to convert room labels, ceiling height, eye elevation, and measurements together.</li>
+          </ul>
+          <div class="help-actions">
+            <button class="action-btn" data-hact="measure">Start Measure Tool</button>
+            <button class="chip-btn" data-hact="unit-ft">Switch to ft·in</button>
+            <button class="chip-btn" data-hact="unit-m">Switch to Meters (m)</button>
+          </div>
+        </div>
+
+        <!-- Tab 4: Interactive Quick Tour -->
+        <div class="htab-pane hidden" data-hpane="tour">
+          <p class="help-lead">Jump straight to any key viewpoint in the apartment or surrounding site:</p>
+          <div class="tour-grid">
+            <button class="tour-card" data-htour="overview"><strong>1. Dollhouse View</strong><span>Full layout with cut-away roof &amp; shadows</span></button>
+            <button class="tour-card" data-htour="living"><strong>2. Living Morning Sun</strong><span>Sitout view, skyline &amp; curtains test</span></button>
+            <button class="tour-card" data-htour="kitchen"><strong>3. Kitchen &amp; Utility</strong><span>Basin, fridge &amp; hollow court daylight</span></button>
+            <button class="tour-card" data-htour="bed3"><strong>4. Bedroom-3 Bay</strong><span>Projecting BW2 window &amp; horizon view</span></button>
+            <button class="tour-card" data-htour="top"><strong>5. Top Plan View</strong><span>Overhead plan + manual North alignment</span></button>
+            <button class="tour-card" data-htour="society"><strong>6. Society Masterplan</strong><span>Full site context &amp; amenities overview</span></button>
+          </div>
+        </div>
+      </div>
+      <div class="help-foot">
+        <span>Tip: <kbd>Z</kbd> hides all HUDs · <kbd>E</kbd> toggles doors · <kbd>U</kbd> switches m ⇄ ft·in</span>
+        <button id="btn-help-done" class="chip-btn">Got it</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

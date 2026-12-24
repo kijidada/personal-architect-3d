@@ -1,0 +1,16 @@
+# Dependencies & build output
+node_modules/
+dist/
+.vite/
+
+# Local backups, private landmark names & raw architectural source PDFs (keep private!)
+backups/
+Docs/
+src/landmarks.local.js
+
+# Logs & environment files
+*.log
+.env
+.env.*
+.DS_Store
+Thumbs.db
